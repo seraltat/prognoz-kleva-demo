@@ -1,0 +1,93 @@
+// Prisma schema for "Прогноз клёва" — Vercel + Turso (serverless SQLite).
+// Turso даёт 9 ГБ бесплатно навсегда, edge locations глобально (есть в Сингапуре —
+// близко к ДВ России). Регистрация через GitHub, без credit card.
+//
+// На Turso Prisma работает через @prisma/adapter-libsql — драйвер-адаптер
+// для libSQL (Turso fork SQLite). Включается через previewFeatures = ["driverAdapters"]
+// ниже. В src/lib/db.ts создаётся PrismaClient с этим адаптером.
+//
+// DATABASE_URL — Turso connection string вида "libsql://<db-name>-<org>.turso.io"
+// DATABASE_AUTH_TOKEN — токен доступа (получить в Turso CLI или dashboard)
+//
+// Локально для разработки можно использовать обычный SQLite (file:./prisma/dev.db),
+// без Turso. Тогда DATABASE_URL = "file:./prisma/dev.db" и адаптер не нужен —
+// Prisma использует стандартный SQLite драйвер.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Spot {
+  id          String   @id @default(cuid())
+  userId      String   @default("default") // anonymous per-browser owner
+  name        String
+  latitude    Float
+  longitude   Float
+  description String?
+  waterType    String   // "river" | "lake" | "протока" | "канал"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  catches     Catch[]
+  sessions    Session[]
+
+  @@index([userId])
+}
+
+model Session {
+  id               String   @id @default(cuid())
+  userId           String   @default("default") // anonymous per-browser owner
+  spotId           String
+  spot             Spot     @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  startedAt        DateTime @default(now())
+  waterTemp        Float?   // manual override, °C
+  windDirOverride  Int?     // degrees, manual override
+  windSpeedOverride Float?  // m/s, manual override
+  pressureOverride Float?   // mmHg, manual override
+  notes            String?
+  endedAt          DateTime?
+  createdAt        DateTime @default(now())
+  catches          Catch[]
+
+  @@index([userId])
+}
+
+model Catch {
+  id             String   @id @default(cuid())
+  userId         String   @default("default") // anonymous per-browser owner
+  spotId         String
+  spot           Spot     @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  species        String   // "карась" | "сазан" | "сом" | "щука" | "краснопёрка" | разнорыбица sub-types
+  weightKg       Float
+  lengthCm       Float?
+  caughtAt       DateTime @default(now())
+  bait           String?
+  notes          String?
+  photo          String?  // base64-encoded JPEG (max 400x400, ~50KB)
+  sessionId      String?
+  session        Session?  @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  // Snapshot of conditions at catch time, for analytics:
+  waterTemp      Float?
+  airTemp        Float?
+  windSpeed      Float?
+  windDir        Int?
+  pressure       Float?
+  moonPhase      Float?   // 0..1
+  predictedScore Float?   // the bite score the algorithm predicted for this species at this time
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+}
+
+model FishConfig {
+  id          String   @id @default(cuid())
+  species     String   @unique // "карась" | "сазан" | "сом" | "щука"
+  weightsJson String   // JSON-encoded weights, e.g. {"waterTemp":0.35,...}
+  enabled     Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}

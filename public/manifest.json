@@ -1,0 +1,35 @@
+{
+  "name": "Прогноз клёва",
+  "short_name": "Клёв",
+  "description": "Персональный прогноз клёва с поправками на месте",
+  "author": "Резниченко Сергей Иванович <rezseriv@gmail.com>",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#1a3a2e",
+  "background_color": "#f5f1e8",
+  "lang": "ru",
+  "dir": "ltr",
+  "categories": ["weather", "sports", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
