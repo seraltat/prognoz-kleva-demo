@@ -311,34 +311,6 @@ export function HomeTab() {
               target={targetSpecies}
               onSelect={(s) => setTargetSpecies(s)}
             />
-
-            {/* Краснопёрка — отдельный прогноз (не считается в per-spot прогнозе).
-                Чип показываем как визуальную напоминание, что такая рыба есть в приложении,
-                но прогноз хода доступен отдельной кнопкой (иконка рыбы) во вкладке «Прогноз».
-                Кнопка не кликабельная — просто информационный блок. */}
-            <button
-              type="button"
-              disabled
-              className="mt-2 w-full flex items-center gap-2 rounded-xl border border-red-300/50 bg-red-50 dark:bg-red-950/20 px-3 py-2 text-left cursor-not-allowed"
-              title="Краснопёрка — полупроходная рыба. Прогноз хода зависит от SST заливов, не от конкретного места. Откройте вкладку «Прогноз» и нажмите красную иконку рыбы в правом верхнем углу."
-            >
-              {/* Та же «милая красная рыбка» что и в кнопке во вкладке Прогноз —
-                  иконка Lucide Fish красного цвета на белом кружке. */}
-              <span
-                className="inline-flex items-center justify-center rounded-full bg-white dark:bg-white shrink-0 border border-red-200"
-                style={{ width: 32, height: 32 }}
-              >
-                <Fish className="h-4 w-4 text-red-600" />
-              </span>
-              <div className="flex flex-col min-w-0">
-                <span className="text-sm font-medium leading-tight text-red-700 dark:text-red-300">
-                  Краснопёрка
-                </span>
-                <span className="text-[10px] text-muted-foreground leading-tight">
-                  Прогноз хода — красная иконка рыбы справа вверху вкладки «Прогноз»
-                </span>
-              </div>
-            </button>
           </div>
         </CardContent>
       </Card>
