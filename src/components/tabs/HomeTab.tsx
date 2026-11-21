@@ -310,6 +310,7 @@ export function HomeTab() {
               enabledSpecies={enabledSpecies}
               target={targetSpecies}
               onSelect={(s) => setTargetSpecies(s)}
+              showKrasnoperkaHint
             />
           </div>
         </CardContent>
