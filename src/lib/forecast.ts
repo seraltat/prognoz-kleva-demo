@@ -424,12 +424,32 @@ export function getSeasonStatus(species: Species, month: number, waterTemp: numb
         description: "Взрослая краснопёрка в море. В устьях только мелочь. Сезон откроется в октябре при похолодании"
       };
     }
-    // Spring pre-spawn (March - mid April): water 4-16°C — BEST spring fishing
-    if ((month === 3 || month === 4) && waterTemp >= 4 && waterTemp < 16) {
+    // Spring pre-spawn (March-April): SST ≥ 0°C (лёд сошёл) — BEST spring fishing.
+    // По наблюдениям 2026: краснопёрка начала ловиться 1 апреля при SST 0-0.3°C.
+    // Снизили порог с 4°C до 0°C — чтобы статус срабатывал сразу после ледохода.
+    if ((month === 3 || month === 4) && waterTemp >= 0 && waterTemp < 5) {
       return {
         status: "pre_spawn",
         label: "Весенний жор!",
-        description: "Краснопёрка поднялась из ям, активно нагуливает корм перед нерестом. Лучшее время весной!"
+        description: "Лёд сошёл — краснопёрка проснулась, активно кормится перед нерестом. Лучшее время весной!"
+      };
+    }
+    // Spring — крупняк уходит (April, SST 5-7°C)
+    // По наблюдениям 2026: 19 апреля (SST 5.1°C) крупняк ушёл из Майхи,
+    // 23 апреля (SST 6.5°C) — из Смеринки.
+    if ((month === 3 || month === 4) && waterTemp >= 5 && waterTemp < 7) {
+      return {
+        status: "cooling",
+        label: "Крупняк уходит в море",
+        description: "Крупная краснопёрка скатывается в море, в речках остаётся мелочь. Окно сужается"
+      };
+    }
+    // Spring — мелочь в речках (April-May, SST ≥ 7°C)
+    if ((month === 4 || month === 5) && waterTemp >= 7 && waterTemp < 16) {
+      return {
+        status: "active",
+        label: "Мелочь в речках",
+        description: "Крупная краснопёрка в море, в речках только мелочь. Сезон крупняка закрыт"
       };
     }
     // Spawning: May-June, water 18-20°C
@@ -500,10 +520,20 @@ export function getSeasonStatus(species: Species, month: number, waterTemp: numb
   const isOffSeason = month === 12 || month === 1 || month === 2 || month === 3 || month === 4;
   if (isOffSeason && waterTemp < 8) {
     if (species === "сазан") {
+      // Март-апрель, вода ≥ 6°C — сазан уже ловится весной (наблюдение 2026:
+      // 1 апреля, вода 7°C, народ ловил сазана). Возвращаем "Весенний жор"
+      // вместо "Не сезон" — порог активности снижен с 12°C до 6°C.
+      if ((month === 3 || month === 4) && waterTemp >= 6) {
+        return {
+          status: "pre_spawn",
+          label: "Весенний жор!",
+          description: `Вода ${waterTemp.toFixed(1)}°C — сазан начал ловиться после зимы. Активно кормится`
+        };
+      }
       return {
         status: "off_season",
         label: "Не сезон",
-        description: "Сазан на зимовальных ямах, не питается. Сезон откроется в мае при прогреве воды до 12-15°C"
+        description: "Сазан на зимовальных ямах, не питается. Сезон откроется весной при прогреве воды до 6°C"
       };
     }
     if (species === "сом") {
@@ -543,20 +573,39 @@ export function getSeasonStatus(species: Species, month: number, waterTemp: numb
         description: `Вода ${waterTemp.toFixed(1)}°C — сазан уходит на зимовальные ямы. Скоро сезон закроется`
       };
     }
-    // Off-season: water < 10°C in fall (Sep-Nov) — fish already passive
-    if (waterTemp < 10 && (month >= 9 || month <= 4)) {
+    // Off-season: water < 10°C in fall/winter (Sep-Feb) — fish passive.
+    // Changed from `month <= 4` to `month <= 2` — March-April with water 6-10°C
+    // now returns "Весенний жор" (below), not "Не сезон".
+    if (waterTemp < 10 && (month >= 9 || month <= 2)) {
       return {
         status: "off_season",
         label: "Не сезон",
         description: `Вода ${waterTemp.toFixed(1)}°C — сазан пассивен, на глубине`
       };
     }
-    // Water < 12°C: warming up (typical May spring)
-    if (waterTemp < 12) {
+    // Spring activity: water 6-12°C (March-May) — sazan started catching.
+    // Порог снижен с 12°C до 6°C по наблюдениям 2026 (1 апреля, вода 7°C — ловили).
+    if (waterTemp >= 6 && waterTemp < 12 && (month >= 3 && month <= 5)) {
+      return {
+        status: "pre_spawn",
+        label: "Весенний жор!",
+        description: `Вода ${waterTemp.toFixed(1)}°C — сазан начал ловиться после зимы. Активно кормится`
+      };
+    }
+    // Water < 6°C: too cold even for spring activity
+    if (waterTemp < 6) {
       return {
         status: "warming",
         label: "Вода прогревается",
-        description: `Вода ${waterTemp.toFixed(1)}°C — ждём прогрева до 12-15°C для начала активности сазана`
+        description: `Вода ${waterTemp.toFixed(1)}°C — ждём прогрева до 6°C для начала активности сазана`
+      };
+    }
+    // Water 12-14°C — warming up towards pre-spawn
+    if (waterTemp < 14) {
+      return {
+        status: "warming",
+        label: "Вода прогревается",
+        description: `Вода ${waterTemp.toFixed(1)}°C — сазан активизируется, скоро преднерестовый жор`
       };
     }
     // Pre-spawn: 14-16°C in May-July

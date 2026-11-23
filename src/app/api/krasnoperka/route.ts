@@ -263,7 +263,18 @@ function fetchAvg3AirTemp(lat: number, lon: number): Promise<number | null> {
   });
 }
 
-// Migration readiness based on SST. SST is in °C.
+// Migration readiness based on SST + month. SST is in °C.
+//
+// ВЕСЕННИЙ СЕЗОН (март-май) — краснопёрка просыпается после зимовки:
+//   По наблюдениям 2026: лёд сошёл ~1 апреля (SST 0-0.3°C), краснопёрка
+//   начала ловиться. Крупняк ушёл в море ~19-23 апреля (SST 5-7°C).
+//   После — только мелочь в речках.
+//
+//   Март-апрель, SST ≥ 0°C → "ready"     — «Весенний жор!» — проснулась, кормится
+//   Апрель, SST 5-7°C      → "fading"    — «Крупняк уходит в море»
+//   Май, SST > 7°C          → "early"    — «Мелочь в речках» — крупная в море
+//
+// ОСЕННИЙ СЕЗОН (сентябрь-ноябрь) — ход краснопёрки в реки на зимовку:
 //
 // ПОРОГИ ПО РЕАЛЬНЫМ НАБЛЮДЕНИЯМ РЫБАКА:
 //
@@ -282,7 +293,7 @@ function fetchAvg3AirTemp(lat: number, lon: number): Promise<number | null> {
 //   4-6°C  → "ready"      — краснопёрка ловится
 //   2-4°C  → "fading"     — спад активности
 //   < 2°C  → "winter"     — на ямах
-function migrationStatus(sst: number | null, bayName: string): {
+function migrationStatus(sst: number | null, bayName: string, month: number): {
   status: "early" | "starting" | "ready" | "fading" | "winter" | "unknown";
   label: string;
   description: string;
@@ -295,6 +306,53 @@ function migrationStatus(sst: number | null, bayName: string): {
     };
   }
 
+  // === ВЕСЕННИЙ СЕЗОН (март-май) ===
+  // Краснопёрка уже в реках (зашла осенью), зимовала на ямах.
+  // Весной — просыпается, кормится, нерестится, крупняк уходит в море.
+  // Пороги по наблюдениям 2026: ловили с 1 апреля (SST 0°C) до 19-23 апреля (SST 5-7°C).
+  if (month >= 3 && month <= 5) {
+    // Май — крупняк уже в море, только мелочь
+    if (month === 5 && sst > 7) {
+      return {
+        status: "early",
+        label: "Мелочь в речках",
+        description: `Морская вода ${sst}°C — крупная краснопёрка в море, в речках только мелочь`,
+      };
+    }
+    // Апрель, SST > 7°C — крупняк ушёл, мелочь остаётся
+    if (month === 4 && sst > 7) {
+      return {
+        status: "early",
+        label: "Мелочь в речках",
+        description: `Морская вода ${sst}°C — крупная краснопёрка ушла в море, в речках мелочь`,
+      };
+    }
+    // Апрель, SST 5-7°C — крупняк уходит
+    if ((month === 3 || month === 4) && sst >= 5 && sst <= 7) {
+      return {
+        status: "fading",
+        label: "Крупняк уходит в море",
+        description: `Морская вода ${sst}°C — крупная краснопёрка скатывается в море, мелочь остаётся в речках`,
+      };
+    }
+    // Март-апрель, SST ≥ 0°C (лёд сошёл) — весенний жор
+    if ((month === 3 || month === 4) && sst >= 0) {
+      return {
+        status: "ready",
+        label: "Весенний жор!",
+        description: `Морская вода ${sst}°C — лёд сошёл, краснопёрка проснулась и активно кормится перед нерестом`,
+      };
+    }
+    // SST < 0°C — ещё подо льдом
+    return {
+      status: "winter",
+      label: "Подо льдом",
+      description: `Морская вода ${sst}°C — залив ещё подо льдом, краснопёрка на зимовальных ямах`,
+    };
+  }
+
+  // === ОСЕННИЙ СЕЗОН (сентябрь-ноябрь) и зима (декабрь-февраль) ===
+  // Осенний ход в реки на зимовку — пороги по наблюдениям рыбака.
   const isUssur = bayName.toLowerCase().includes("уссурийск");
 
   if (isUssur) {
@@ -377,7 +435,7 @@ export async function GET() {
       if (cached == null && (data.sst != null || data.seaLevel != null)) {
         setCached(cacheKey, data);
       }
-      const status = migrationStatus(data.sst, bay.name);
+      const status = migrationStatus(data.sst, bay.name, new Date().getMonth() + 1);
       return {
         name: bay.name,
         latitude: bay.lat,
