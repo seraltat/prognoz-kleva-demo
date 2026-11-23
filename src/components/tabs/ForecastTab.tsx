@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api, type SpotDTO } from "@/lib/api";
 import { useAppStore } from "@/store/app-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,8 @@ import {
   Sunrise,
   Sunset,
   Fish,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -112,6 +114,20 @@ export function ForecastTab() {
   const [breakdownHour, setBreakdownHour] = useState<ForecastHour | null>(null);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [krasnoperkaOpen, setKrasnoperkaOpen] = useState(false);
+  // Ref на контейнер горизонтальной прокрутки 7-дневного прогноза.
+  // Нужен для стрелок влево/вправо — на десктопе клик мышкой скроллит контейнер.
+  // На мобиле стрелки скрыты (там работает touch-scroll пальцем).
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  function scrollDays(direction: "left" | "right") {
+    const container = scrollRef.current;
+    if (!container) return;
+    // Каждая карточка дня = 160px (w-40) + 8px gap = 168px.
+    // Скроллим по 2 карточки за клик — заметное движение, не слишком далеко.
+    const cardWidth = 168;
+    const delta = direction === "left" ? -cardWidth * 2 : cardWidth * 2;
+    container.scrollBy({ left: delta, behavior: "smooth" });
+  }
 
   const forecastQ = useQuery<ForecastResponse>({
     queryKey: ["forecast", currentSpotId, targetSpecies],
@@ -355,9 +371,23 @@ export function ForecastTab() {
         </Card>
       )}
 
-      {/* 7-day horizontal scroll */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 -mx-1 px-1">
-        {days.map((d, idx) => {
+      {/* 7-day horizontal scroll с стрелками для десктопа.
+          На мобиле стрелки скрыты (hidden md:flex) — там работает touch-scroll.
+          На десктопе мышкой удобно тыркать влево/вправо вместо drag-scrollbar. */}
+      <div className="relative">
+        {/* Левая стрелка — visible только на md+ экранах */}
+        <button
+          type="button"
+          onClick={() => scrollDays("left")}
+          aria-label="Прокрутить влево"
+          className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-10 h-9 w-9 items-center justify-center rounded-full bg-background/95 border border-border shadow-md hover:bg-muted transition text-foreground"
+          title="Прокрутить влево"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+
+        <div ref={scrollRef} className="flex gap-2 overflow-x-auto no-scrollbar pb-2 -mx-1 px-1 md:px-8">
+          {days.map((d, idx) => {
           const rangeColor = scoreColor(d.scoreMax);
           const bestHr = d.bestHour ? parseInt(d.bestHour.time.slice(11, 13), 10) : null;
           const bestScore = d.bestHour?.scores[targetSpecies] ?? 0;
@@ -479,6 +509,18 @@ export function ForecastTab() {
             </div>
           );
         })}
+        </div>
+
+        {/* Правая стрелка — visible только на md+ экранах */}
+        <button
+          type="button"
+          onClick={() => scrollDays("right")}
+          aria-label="Прокрутить вправо"
+          className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 z-10 h-9 w-9 items-center justify-center rounded-full bg-background/95 border border-border shadow-md hover:bg-muted transition text-foreground"
+          title="Прокрутить вправо"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
       </div>
 
       {/* Expanded day detail */}
