@@ -257,10 +257,6 @@ export function HomeTab() {
           <AlertTitle className="text-blue-700 dark:text-blue-300">
             Сезон жидкой воды закрыт
           </AlertTitle>
-          <AlertDescription className="text-blue-700/80 dark:text-blue-300/80">
-            Реки Приморья подо льдом, забереги, шуга. Ловля с берега невозможна.
-            Откроется весной после ледохода.
-          </AlertDescription>
         </Alert>
       )}
 
