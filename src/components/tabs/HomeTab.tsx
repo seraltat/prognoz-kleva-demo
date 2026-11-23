@@ -22,9 +22,8 @@ import {
   ThermometerSun,
   Wind,
   Gauge,
-  Fish,
-  Sunrise,
-  Sunset,
+  CloudSun,
+  CloudRain,
   HelpCircle,
   Info,
   Snowflake,
@@ -342,8 +341,8 @@ export function HomeTab() {
             />
             <Cond icon={Wind} label="Ветер" value={`${currentHour.windSpeed.toFixed(1)} м/с ${currentHour.windDirLabel}`} />
             <Cond icon={Gauge} label="Давление" value={`${currentHour.pressure} мм`} hint={currentHour.pressureTrendLabel} />
-            <Cond icon={Fish} label="Погода" value={currentHour.weatherCodeLabel} />
-            <Cond icon={Sunrise} label="Осадки" value={`${currentHour.precipitation.toFixed(1)} мм`} />
+            <Cond icon={CloudSun} label="Погода" value={currentHour.weatherCodeLabel} />
+            <Cond icon={CloudRain} label="Осадки" value={`${currentHour.precipitation.toFixed(1)} мм`} />
           </CardContent>
         </Card>
       )}
