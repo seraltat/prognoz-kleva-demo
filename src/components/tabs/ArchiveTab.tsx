@@ -128,6 +128,9 @@ export function ArchiveTab() {
       {/* График скорости ветра */}
       <WindCard q={archiveWeatherQ} days={weatherDays} />
 
+      {/* График направления ветра — компасные румбы по оси Y */}
+      <WindDirCard q={archiveWeatherQ} days={weatherDays} />
+
       {/* График осадков */}
       <PrecipitationCard q={archiveWeatherQ} days={weatherDays} />
 
@@ -409,6 +412,149 @@ function WindCard({
               макс: {Math.max(...chartData.map(d => d.wind)).toFixed(0)} м/с ·
               тек: {(chartData.find(d => d.time === nowTimeStr)?.wind ?? chartData[chartData.length - 1].wind).toFixed(0)} м/с
             </span>
+          </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// =================== Карточка направления ветра ===================
+// Направление ветра в градусах (0-360) — круглая величина, простая line-chart
+// вводит в заблуждение из-за скачка 359° → 0°. Поэтому конвертируем в 8-румбовый
+// компас (С, СВ, В, ЮВ, Ю, ЮЗ, З, СЗ) = индексы 0-7 и рисуем stepped line.
+// Y-ось подписана румбами, визуально нет скачков.
+const COMPASS_LABELS = ["С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"];
+
+// Конвертация градусов в индекс румба (0-7).
+// 0° = С, 45° = СВ, 90° = В, и т.д. Округление до ближайшего кратного 45°.
+function windDirToCompass(deg: number): number {
+  if (Number.isNaN(deg)) return -1;
+  const normalized = ((deg % 360) + 360) % 360;
+  // Округляем до ближайшего румба: 22.5, 67.5, 112.5, ... — границы
+  const idx = Math.round(normalized / 45) % 8;
+  return idx;
+}
+
+function WindDirCard({
+  q, days,
+}: {
+  q: ReturnType<typeof useQuery<ArchiveWeatherDTO>>;
+  days: number;
+}) {
+  const step = getChartStep(days);
+  const chartData = (q.data?.hours ?? [])
+    .filter((_, i) => i % step === 0)
+    .map(h => ({
+      time: h.time.slice(5, 16).replace("T", " "),
+      // Конвертируем градусы → индекс румба (0-7). null/NaN → null (разрыв линии).
+      dir: h.windDir != null && !Number.isNaN(h.windDir) ? windDirToCompass(h.windDir) : null,
+      deg: h.windDir,  // сохраняем оригинальные градусы для tooltip
+    }));
+  const nowTimeStr = getNowTimeStr();
+  const hasNowLine = chartData.some(d => d.time === nowTimeStr);
+
+  // Текущее направление — ищем точку РОВНО в текущее время (где красная пунктирная
+  // линия). Archive API отдаёт данные за весь день, включая будущие часы (прогноз
+  // ECMWF IFS) — поэтому последний элемент массива может быть из «будущего»,
+  // а нам нужно значение именно в текущий момент.
+  // Если точного совпадения нет (из-за шага выборки step) — берём ближайшую
+  // точку ДО текущего времени (не после).
+  const currentDir = (() => {
+    // 1. Точное совпадение с текущим часом
+    const nowPoint = chartData.find(d => d.time === nowTimeStr);
+    if (nowPoint) {
+      const dir = nowPoint.dir;
+      if (dir != null && dir >= 0) {
+        return { idx: dir, deg: nowPoint.deg as number };
+      }
+    }
+    // 2. Ближайшая точка в прошлом (chartData отсортирован по времени возрастания)
+    for (let i = chartData.length - 1; i >= 0; i--) {
+      if (chartData[i].time > nowTimeStr) continue;  // пропускаем «будущее»
+      const dir = chartData[i].dir;
+      if (dir != null && dir >= 0) {
+        return { idx: dir, deg: chartData[i].deg as number };
+      }
+    }
+    return null;
+  })();
+
+  return (
+    <Card className="border-border">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Wind className="h-5 w-5 text-secondary" /> Направление ветра
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {q.isLoading ? (
+          <Skeleton className="h-32 w-full" />
+        ) : q.isError ? (
+          <EmptyState title="Ошибка загрузки" description={(q.error as Error)?.message} />
+        ) : !q.data || chartData.length === 0 ? (
+          <EmptyState title="Нет данных" />
+        ) : (
+          <>
+          <div className="h-32 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--muted)" opacity={0.4} />
+                <XAxis
+                  dataKey="time"
+                  tick={{ fontSize: 9, fill: "var(--muted-foreground)" }}
+                  tickFormatter={(v: string) => v.slice(5, 10)}
+                  interval="preserveStartEnd"
+                  minTickGap={20}
+                />
+                <YAxis
+                  // 8 румбов: 0=С, 7=СЗ. Domain [0, 7], ticks на каждом румбе.
+                  // width=40 — чтобы двухбуквенные кириллические румбы (ЮВ, ЮЗ, СЗ, СВ)
+                  // не обрезались слева (особенно буква «Ю» с её левым вертикальным штрихом).
+                  domain={[0, 7]}
+                  ticks={[0, 1, 2, 3, 4, 5, 6, 7]}
+                  tickFormatter={(v: number) => COMPASS_LABELS[v] ?? ""}
+                  tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={40}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "var(--card)", border: "1px solid var(--border)",
+                    borderRadius: 8, fontSize: 11,
+                  }}
+                  // Показываем в tooltip компасный румб + точные градусы
+                  formatter={(_v: unknown, _name: string, item: { payload?: { dir?: number | null; deg?: number | null } }) => {
+                    const dir = item?.payload?.dir;
+                    const deg = item?.payload?.deg;
+                    if (dir == null || dir < 0 || deg == null) return ["—", "Направление"];
+                    return [`${COMPASS_LABELS[dir]} (${Math.round(deg)}°)`, "Направление"];
+                  }}
+                  labelFormatter={(v: string) => v}
+                />
+                {hasNowLine && (
+                  <ReferenceLine x={nowTimeStr} stroke="#ef4444" strokeWidth={1.5} strokeDasharray="4 2" />
+                )}
+                <Line
+                  type="stepAfter"
+                  dataKey="dir"
+                  stroke="#5b8c5a"
+                  strokeWidth={1.5}
+                  dot={false}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="text-[10px] text-muted-foreground mt-1 flex items-center justify-end">
+            {currentDir && (
+              <span>
+                тек: {COMPASS_LABELS[currentDir.idx]} ({Math.round(currentDir.deg)}°)
+              </span>
+            )}
           </div>
           </>
         )}
