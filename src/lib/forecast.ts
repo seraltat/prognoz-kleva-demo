@@ -398,7 +398,7 @@ export interface SeasonInfo {
 // Returns label + description for UI display.
 // Note: щука always returns "active" (cold-water predator, active year-round per user's research).
 // Карась, сазан, сом have seasonal rules below.
-export function getSeasonStatus(species: Species, month: number, waterTemp: number): SeasonInfo {
+export function getSeasonStatus(species: Species, month: number, waterTemp: number, winterStarted?: boolean): SeasonInfo {
   // Щука: no seasonal logic (existing temp curves handle cold water via tempGate)
   if (species === "щука") {
     return { status: "active", label: "Активно", description: "Сезон открыт круглый год" };
@@ -775,11 +775,18 @@ export function getSeasonStatus(species: Species, month: number, waterTemp: numb
     };
   }
 
-  // Осень (сен-ноя), вода < 4°C — близко к спячке.
-  // При таких температурах реки уже во льду (avg3 ≤ -2 → iceCoverSeason),
-  // ловля с берега по жидкой воде невозможна. Описание НЕ предлагает
-  // рыбачить — сезон закрыт.
+  // Осень (сен-ноя), вода < 4°C — близко к спячке или зимняя пассивность.
+  // winterStarted = true если прошло ≥ 7 дней с первого достижения waterTemp = 2.5°C
+  // (floor формулы). После этого переключаемся на «Зимняя пассивность» навсегда,
+  // даже если вода временно поднимется выше 2.5°C (независимо от потеплений).
   if ((month >= 9 && month <= 11) && waterTemp < 4) {
+    if (winterStarted) {
+      return {
+        status: "cooling",
+        label: "Зимняя пассивность",
+        description: `Вода ${waterTemp.toFixed(1)}°C — карась пассивен, но клюёт в оттепель. Глубокие ямы с ракушечным дном, 11-15 ч`
+      };
+    }
     return {
       status: "off_season",
       label: "Близко к спячке",
@@ -1000,6 +1007,10 @@ export interface HourInput {
   // from river waterTemp, but season (migration trigger) is determined by
   // SST in the bays. When set, season logic uses seasonTemp instead of waterTemp.
   seasonTemp?: number;
+  // Флаг «зима началась» — true если прошло ≥ 7 дней с первого достижения
+  // waterTemp = 2.5°C. Передаётся в getSeasonStatus внутри scoreForSpecies,
+  // чтобы множитель сезона (seasonModifier) соответствовал отображаемому статусу.
+  winterStarted?: boolean;
 }
 
 // Per-species scoring function
@@ -1131,7 +1142,7 @@ export function scoreForSpecies(species: Species, weights: FishWeights, input: H
   // сом and щука always return 1.0 (no seasonal rules).
   // краснопёрка: season uses seasonTemp (SST) if provided — migration trigger
   // depends on bay temperature, not river water temp.
-  const season = getSeasonStatus(species, input.month, input.seasonTemp ?? input.waterTemp);
+  const season = getSeasonStatus(species, input.month, input.seasonTemp ?? input.waterTemp, input.winterStarted);
   finalScore = Math.round(finalScore * seasonModifier(season.status));
 
   return Math.min(100, Math.max(0, finalScore));
@@ -1299,4 +1310,56 @@ export function estimateWaterTemp(avg3: number, waterType: "river" | "lake"): nu
 // Автор: Резниченко С.И., 2026-11.
 export function isIceCoverSeason(avg3: number): boolean {
   return avg3 <= -2;
+}
+
+// === Зимняя пассивность: 7 дней после первого достижения waterTemp = 2.5°C ===
+//
+// Сканирует почасовые температуры воздуха за прошлые дни, вычисляет avg3
+// и estimateWaterTemp для каждого дня (в полдень), находит ПЕРВУЮ дату
+// когда оценка воды упёрлась в floor 2.5°C.
+//
+// Возвращает true если с этой даты прошло ≥ 7 дней — значит карась
+// перешёл в «Зимнюю пассивность» и больше не вернётся к «Близко к спячке»,
+// даже при временном потеплении.
+//
+// Параметры:
+//   hourlyTemps — массив температур воздуха (из Open-Meteo hourly.temperature_2m)
+//   hourlyTimes — массив временных строк (из Open-Meteo hourly.time)
+//   utcOffsetSeconds — смещение часового пояса точки (из utc_offset_seconds)
+//   waterType — "river" или "lake"
+export function checkWinterStarted(
+  hourlyTemps: number[],
+  hourlyTimes: string[],
+  utcOffsetSeconds: number,
+  waterType: "river" | "lake",
+): boolean {
+  if (hourlyTimes.length < 72) return false;
+
+  let firstFloorDate: number | null = null; // milliseconds since epoch
+
+  for (let i = 72; i < hourlyTimes.length; i++) {
+    // Проверяем только полдень локального времени
+    const tMs = new Date(hourlyTimes[i] + ":00Z").getTime();
+    const localHour = new Date(tMs + utcOffsetSeconds * 1000).getUTCHours();
+    if (localHour !== 12) continue;
+
+    // avg3 = средняя температура за прошлые 72 часа
+    const startIdx = Math.max(0, i - 72);
+    const past72 = hourlyTemps.slice(startIdx, i).filter((v) => v != null && !Number.isNaN(v));
+    if (past72.length === 0) continue;
+    const avg3 = past72.reduce((s, v) => s + v, 0) / past72.length;
+
+    const waterTemp = estimateWaterTemp(avg3, waterType);
+    // Floor = 2.5°C для рек (0.5 + 2 бамп), 3.5°C для озёр (0.5 + 3 бамп)
+    if (waterTemp <= 2.5) {
+      firstFloorDate = tMs;
+      break; // Нашли первую дату — дальше не ищем
+    }
+  }
+
+  if (firstFloorDate == null) return false;
+
+  // Проверяем: прошло ли 7 дней с первого достижения floor
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  return Date.now() >= firstFloorDate + sevenDaysMs;
 }

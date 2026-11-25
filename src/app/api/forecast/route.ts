@@ -12,6 +12,7 @@ import {
   estimateWaterTemp,
   getSeasonStatus,
   isIceCoverSeason,
+  checkWinterStarted,
   meanPast3DaysAirTemp,
   moonPhase,
   moonPhaseEmoji,
@@ -41,7 +42,7 @@ import { getUserIdFromRequest } from "@/lib/server-user";
 // avoids this. Same fix not needed for the main fetch (no AAAA record).
 
 const OM_URL = (lat: number, lon: number, days: number) =>
-  `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation,cloud_cover,weather_code&daily=sunrise,sunset,moonrise,moonset,moon_phase&timezone=auto&forecast_days=${days}&past_days=3&wind_speed_unit=ms`;
+  `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,precipitation,cloud_cover,weather_code&daily=sunrise,sunset,moonrise,moonset,moon_phase&timezone=auto&forecast_days=${days}&past_days=35&wind_speed_unit=ms`;
 
 // Note: moonrise/moonset/moon_phase data comes from the regular Open-Meteo forecast API
 // (added to OM_URL as daily params). No separate astronomy API call needed.
@@ -187,11 +188,11 @@ export async function POST(req: Request) {
   const { hourly, daily } = weather;
   const N = hourly.time.length;
 
-  // Open-Meteo URL uses past_days=3 (for water-temp estimation) and forecast_days=7.
-  // past_days=35 was previously used for moonrise history, but lunar day is now computed
-  // directly from moon_phase (no moonrise counting needed). Reducing to 3 = 4x less data
-  // per API call, helps avoid Open-Meteo 429 rate limiting.
-  const PAST_DAYS = 3;
+  // Open-Meteo URL uses past_days=35 (для поиска первой даты waterTemp = 2.5°C —
+  // winterStarted logic) and forecast_days=7.
+  // past_days=35 даёт 840 часов прошлых данных — достаточно, чтобы найти когда
+  // оценка воды впервые упёрлась в floor 2.5°C (обычно начало-середина ноября).
+  const PAST_DAYS = 35;
   const FORECAST_DAYS = 7;
   const forecastHours = FORECAST_DAYS * 24;
   const forecastStartIdx = Math.max(0, N - forecastHours);
@@ -253,6 +254,18 @@ export async function POST(req: Request) {
   // Сезон жидкой воды закрыт — avg3 ≤ -2 °C (реки подо льдом, забереги, шуга).
   // Используется в HomeTab для показа баннера. Не календарный, а физический триггер.
   const iceCoverSeason = isIceCoverSeason(avg3);
+
+  // winterStarted — прошло ли ≥ 7 дней с первого достижения waterTemp = 2.5°C
+  // (floor формулы). Сканируем past_days=35 почасовых температур, находим первую
+  // дату floor, проверяем 7 дней. Если true — карась переключается с «Близко к
+  // спячке» на «Зимняя пассивность» (cooling, множитель 0.95) навсегда, даже
+  // при временном потеплении выше 2.5°C.
+  const winterStarted = checkWinterStarted(
+    hourly.temperature_2m,
+    hourly.time,
+    (weather as { utc_offset_seconds?: number }).utc_offset_seconds ?? 0,
+    spot.waterType === "lake" ? "lake" : "river",
+  );
 
   const hours: ForecastHour[] = [];
   for (let i = forecastStartIdx; i < N; i++) {
@@ -334,6 +347,9 @@ export async function POST(req: Request) {
       // Local month at the spot (1-12). isoStr is local time (e.g. "2026-10-12T05:00");
       // getUTCMonth on the constructed UTC Date returns the month of that local time string.
       month: new Date(isoStr + ":00Z").getUTCMonth() + 1,
+      // Флаг «зима началась» — передаётся в scoreForSpecies → getSeasonStatus,
+      // чтобы множитель сезона соответствовал отображаемому статусу.
+      winterStarted,
     };
 
     const scores: Record<Species, number> = {
@@ -374,7 +390,7 @@ export async function POST(req: Request) {
       const input: HourInput = { ...inputHour };
       scores[sp] = scoreForSpecies(sp, weightsMap[sp], input);
       factors[sp] = topFactors(sp, weightsMap[sp], input);
-      seasonStatusMap[sp] = getSeasonStatus(sp, inputHour.month, inputHour.waterTemp);
+      seasonStatusMap[sp] = getSeasonStatus(sp, inputHour.month, inputHour.waterTemp, winterStarted);
     }
 
     hours.push({
