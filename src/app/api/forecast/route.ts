@@ -258,7 +258,7 @@ export async function POST(req: Request) {
   // winterStarted — прошло ли ≥ 7 дней с первого достижения waterTemp = 2.5°C
   // (floor формулы). Сканируем past_days=35 почасовых температур, находим первую
   // дату floor, проверяем 7 дней. Если true — карась переключается с «Близко к
-  // спячке» на «Зимняя пассивность» (cooling, множитель 0.95) навсегда, даже
+  // спячке» на «Зимняя спячка» (off_season, множитель 0.15) навсегда, даже
   // при временном потеплении выше 2.5°C.
   const winterStarted = checkWinterStarted(
     hourly.temperature_2m,

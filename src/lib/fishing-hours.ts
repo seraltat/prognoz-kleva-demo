@@ -34,7 +34,7 @@ function fishingRangesKaras(month: number, waterTemp: number | undefined): Array
       // Глухозимье — карась не активен
       return [];
     }
-    // По первому льду / зимняя пассивность — пик 11-15, по первому льду утром
+    // По первому льду / зимняя спячка — пик 11-15, по первому льду утром
     if (month === 12 && waterTemp != null && waterTemp >= 4 && waterTemp <= 10) {
       // По первому льду: утром активнее (7-11) + обед (11-15)
       return [[7, 15]];
@@ -152,7 +152,7 @@ export function fishingHoursLabel(species: Species, context?: FishingContext): s
 export function seasonLabelKaras(month: number, waterTemp: number | undefined): string {
   if (month === 12 || month === 1 || month === 2) {
     if (waterTemp != null && waterTemp < 4) return "глухозимье";
-    return "зимняя пассивность";
+    return "зимняя спячка";
   }
   if (month === 3) return "ранняя весна (спячка)";
   if (month === 4) return "весенний жор";

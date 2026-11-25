@@ -134,7 +134,7 @@ function getFishingTips(species: Species, hour: ForecastHour): FishingTips | nul
         weather: "Пасмурно, стабильный мороз до -5°C, оттепель. Яркое солнце — минус",
       };
     }
-    // По первому льду (декабрь) или зимняя пассивность (январь-февраль)
+    // По первому льду (декабрь) или зимняя спячка (январь-февраль)
     const isEarlyWinter = month === 12 && wt >= 4 && wt <= 10;
     return {
       depth: isEarlyWinter
@@ -150,7 +150,7 @@ function getFishingTips(species: Species, hour: ForecastHour): FishingTips | nul
       note: isEarlyWinter
         ? "По первому льду карась ещё активен на глубине до 3 м. В оттепель клюёт лучше. " +
           "Перед весной клев возвращается (конец февраля)"
-        : "Зимняя пассивность — клюёт редко, только в оттепель и в правильных местах",
+        : "Зимняя спячка — карася не поймать, рыба на зимовальных ямах",
       waterBodyType: waterBodyTypeCommon,
       weather: "Оттепель, стабильный небольшой мороз до -5°C, пасмурно. Яркое солнце пугает",
     };
