@@ -166,6 +166,9 @@ export function seasonLabelKaras(month: number, waterTemp: number | undefined): 
   }
   if (month === 9) return "начало осени";
   if (month === 10) return "осенний жор";
-  if (month === 11) return "конец осени (скоро спячка)";
+  if (month === 11) {
+    if (waterTemp != null && waterTemp < 4) return "зимняя спячка";
+    return "конец осени (скоро спячка)";
+  }
   return "—";
 }
