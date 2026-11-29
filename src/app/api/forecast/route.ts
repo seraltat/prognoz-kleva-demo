@@ -251,10 +251,6 @@ export async function POST(req: Request) {
   const waterTemp = waterTempOverride ?? waterTempEstimate;
   const waterTempSource: "estimate" | "override" = waterTempOverride != null ? "override" : "estimate";
 
-  // Сезон жидкой воды закрыт — avg3 ≤ -2 °C (реки подо льдом, забереги, шуга).
-  // Используется в HomeTab для показа баннера. Не календарный, а физический триггер.
-  const iceCoverSeason = isIceCoverSeason(avg3);
-
   // winterStarted — прошло ли ≥ 7 дней с первого достижения waterTemp = 2.5°C
   // (floor формулы). Сканируем past_days=35 почасовых температур, находим первую
   // дату floor, проверяем 7 дней. Если true — карась переключается с «Близко к
@@ -266,6 +262,12 @@ export async function POST(req: Request) {
     (weather as { utc_offset_seconds?: number }).utc_offset_seconds ?? 0,
     spot.waterType === "lake" ? "lake" : "river",
   );
+
+  // Сезон жидкой воды закрыт — avg3 ≤ -2 °C (реки подо льдом) ИЛИ
+  // winterStarted = true (зимняя спячка уже началась — река замёрзла навсегда,
+  // даже если воздух временно потеплел выше -2°C). Баннер показывается в обоих
+  // случаях — «точка невозврата» для ледовой обстановки.
+  const iceCoverSeason = isIceCoverSeason(avg3) || winterStarted;
 
   const hours: ForecastHour[] = [];
   for (let i = forecastStartIdx; i < N; i++) {

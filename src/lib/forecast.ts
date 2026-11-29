@@ -1019,6 +1019,14 @@ export interface HourInput {
 
 // Per-species scoring function
 export function scoreForSpecies(species: Species, weights: FishWeights, input: HourInput): number {
+  // Зимняя спячка карася — возвращаем 0 сразу, независимо от факторов.
+  // Это «точка невозврата»: река замёрзла, карась в спячке, клёва нет.
+  // Без этого формула давала бы ~1 (waterTempScore × tempGate × 0.15),
+  // что противоречит статусу «Зимняя спячка».
+  if (species === "карась" && input.winterStarted) {
+    return 0;
+  }
+
   const subscores: Record<string, number> = {};
 
   // Water temperature — piecewise curve per species.
