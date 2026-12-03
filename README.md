@@ -25,30 +25,6 @@
 
 ---
 
-## Развёртывание
-
-[Vercel](https://vercel.com) (frontend + API) + [Turso](https://turso.tech)
-(serverless SQLite, общий с личной версией).
-
-### Переменные окружения (Vercel → Settings → Environment Variables)
-
-```
-DATABASE_URL=libsql://<your-db-name>.turso.io
-DATABASE_AUTH_TOKEN=<your-turso-token>
-DEMO_MODE=true
-DEMO_USER_ID=<your-personal-UUID-from-localStorage>
-NEXT_PUBLIC_DEMO_MODE=true
-```
-
-**Как найти `DEMO_USER_ID`:**
-1. Откройте личную версию приложения в браузере
-2. DevTools → Application → Local Storage → ключ `fish-forecast-user-id`
-3. Скопируйте значение (UUID v4, например `8f3e2b1c-1234-...`)
-
-См. `.env.example` для шаблона.
-
----
-
 ## Возможности (демонстрируются)
 
 ### Прогноз клёва
