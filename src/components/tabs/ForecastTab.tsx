@@ -14,7 +14,7 @@ import { KrasnoperkaDialog } from "@/components/fish/KrasnoperkaDialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { SPECIES_COLORS, SPECIES_LABELS, ALL_SPECIES, type Species } from "@/lib/species";
 import { FishChips } from "@/components/fish/FishChips";
-import { biteColor } from "@/lib/forecast";
+import { biteColor, pressureTrendForDay } from "@/lib/forecast";
 import type { ForecastResponse, ForecastHour } from "@/lib/types";
 import { format } from "date-fns";
 import { ru as ruLocale } from "date-fns/locale";
@@ -234,6 +234,13 @@ export function ForecastTab() {
 
     // Fill in best hour from full day if no fishing-hour found (shouldn't happen but safe).
     for (const g of map.values()) {
+      // Compute day pressure trend from start→end (not last hour's 3h trend).
+      // Arrow should reflect the whole-day change, e.g. 770→762 = drop ↓↓,
+      // not ↑↑ from the last 3-hour window.
+      if (g.pressureStart != null && g.pressureEnd != null) {
+        const delta = g.pressureEnd - g.pressureStart;
+        g.pressureTrendLabel = pressureTrendForDay(delta).label;
+      }
       if (!g.bestHour && g.hours.length > 0) {
         g.bestHour = g.hours.reduce((best, h) =>
           h.scores[targetSpecies] > best.scores[targetSpecies] ? h : best,

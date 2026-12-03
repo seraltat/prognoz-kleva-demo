@@ -122,6 +122,23 @@ export function pressureTrend(deltaMmHg: number): { trend: PressureTrend; label:
   return { trend: "rise_sharp", label: "Резко растёт" };
 }
 
+// Тренд давления за весь день (старт → финиш, ~24 часа).
+// Пороги в 8 раз больше чем для 3-часового тренда (24ч / 3ч = 8):
+//   < -6 мм  → "Резко падает"  (↓↓)
+//   -6..-2   → "Падает"         (↓)
+//   -2..+2   → "Стабильно"      (→)
+//   +2..+6   → "Растёт"         (↑)
+//   > +6     → "Резко растёт"   (↑↑)
+// Используется в карточках дней вкладки «Прогноз» — стрелка отражает
+// изменение давления за весь день, а не за последние 3 часа.
+export function pressureTrendForDay(deltaMmHg: number): { trend: PressureTrend; label: string } {
+  if (deltaMmHg < -6) return { trend: "drop_sharp", label: "Резко падает" };
+  if (deltaMmHg < -2) return { trend: "drop", label: "Падает" };
+  if (deltaMmHg <= 2) return { trend: "stable", label: "Стабильно" };
+  if (deltaMmHg <= 6) return { trend: "rise", label: "Растёт" };
+  return { trend: "rise_sharp", label: "Резко растёт" };
+}
+
 // hPa → mmHg
 export const HPA_TO_MMHG = 0.750062;
 
