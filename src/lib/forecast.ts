@@ -1266,6 +1266,16 @@ export function scoreForSpecies(species: Species, weights: FishWeights, input: H
     subscores.cloudCover = cloudCoverScore(input.cloudCover, "overcast");
   }
 
+  // === Подо льдом ветер не влияет на клёв ===
+  // Когда реки замёрзли (winterStarted), рыба не чувствует ни направление,
+  // ни силу поверхностного ветра. Удаляем ветровые факторы из расчёта —
+  // оставшиеся (температура, давление, время суток, луна, облачность)
+  // получают пропорционально больший вес.
+  if (input.winterStarted) {
+    delete subscores.windSpeed;
+    delete subscores.windDirection;
+  }
+
   // Weighted average
   let total = 0;
   let weightSum = 0;
