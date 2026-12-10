@@ -226,13 +226,16 @@ export async function POST(req: Request) {
   }
 
   // Pre-compute moon phase per day (cached by date).
-  // Prefer the accurate moon_phase value from Open-Meteo when available;
-  // fall back to the lunar-epoch calculation otherwise.
+  // Используем нашу эпоху (2000-01-06 18:14 UTC) вместо Open-Meteo moon_phase —
+  // потому что Open-Meteo вычисляет фазу в полдень ЛОКАЛЬНОГО времени, что для
+  // Vladivostok (UTC+10) = 02:00 UTC. Из-за этого фаза получается заниженной
+  // (возраст < 1.0 вместо > 1.0 после новолуния), и лунный день отстаёт на 1.
+  // Наша эпоха считает фазу в полдень UTC (12:00 UTC) — совпадает с лунными
+  // календарями (Yandex Weather, Voshod-Solnca и др.).
   const moonByDate = new Map<string, { phase: number; label: string; emoji: string }>();
   for (let i = 0; i < daily.time.length; i++) {
     const day = daily.time[i];
-    const apiPhase = daily.moon_phase?.[i];
-    const phase = apiPhase != null ? apiPhase : moonPhase(new Date(day + "T12:00:00Z")).phase;
+    const phase = moonPhase(new Date(day + "T12:00:00Z")).phase;
     const label = moonPhaseLabel(phase);
     const emoji = moonPhaseEmoji(phase);
     moonByDate.set(day, { phase, label, emoji });

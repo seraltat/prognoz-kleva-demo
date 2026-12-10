@@ -866,7 +866,7 @@ export function seasonModifier(status: SeasonStatus): number {
 // lunar day = floor(age) + 1 (1-indexed, day 1 = new moon).
 export function lunarDayFromPhase(phase: number): number {
   const age = phase * SYNODIC_MONTH;
-  return Math.floor(age) + 1;
+  return Math.floor(age) + 1; // 1-indexed, matches lunar calendar sites
 }
 
 // Moon phase sub-score — based on user's research (28-day lunar cycle table).
@@ -885,9 +885,11 @@ export function lunarDayFromPhase(phase: number): number {
 //   День 20-22 (третья четверть): хороший → 70
 //   День 23-26 (убывающая): слабый → 45
 //   День 27+ (близко к новолунию): плохой → 25
-// Принимает ЛУННЫЙ ДЕНЬ (0..30) от computeUserLunarDay.
+// Принимает ЛУННЫЙ ДЕНЬ (1..30, 1-indexed) от computeUserLunarDay.
+// Внутри конвертирует в 0-indexed (вычитает 1) — пороги таблицы остаются
+// как были (день 0 = новолуние, день 1 = 1 день после, и т.д.).
 export function moonPhaseScore(lunarDay: number): number {
-  const day = Math.max(0, Math.min(30, Math.floor(lunarDay)));
+  const day = Math.max(0, Math.min(30, Math.floor(lunarDay) - 1)); // 1-indexed → 0-indexed
   if (day <= 2) return 25;                       // плохой (новолуние ±)
   if (day === 3) return 70;                     // хороший
   if (day >= 4 && day <= 8) return 90;            // отличный
@@ -903,21 +905,14 @@ export function moonPhaseScore(lunarDay: number): number {
 }
 
 // Compute lunar day using the standard astronomical convention:
-//   lunarDay = floor(moon age in days)
-// where moon age = phase × SYNODIC_MONTH, and phase is the Open-Meteo value
-// (sampled at noon local for each day).
+//   lunarDay = floor(moon age in days) + 1  (1-indexed: day 1 = new moon day)
 //
-// This matches what's shown on popular sites (Yandex Weather, Meteocast, Voshod-Solnca):
-//   - On the day of new moon, age ≈ 0 → lunarDay = 0 (or "новолуние")
-//   - Day after new moon: age = 1.0+ → lunarDay = 1 ("1 день")
-//   - Day N after new moon: lunarDay = N
-//
-// No more moonrise-based counting — that was inconsistent (per-day phase variation
-// caused off-by-one errors when adjacent days' phases straddled an integer boundary).
-// Now the day number is stable: increments by 1 each solar day, never goes backwards.
+// 1-indexed — совпадает с лунными календарями (Yandex Weather, Meteocast,
+// Voshod-Solnca). Новолуние = день 1, следующий день = день 2, и т.д.
+// Раньше было 0-indexed (floor без +1) — отставало на 1 от сайтов.
 export function computeUserLunarDay(_now: Date, _moonrises: Date[], phase: number): number {
   const age = phase * SYNODIC_MONTH;
-  return Math.floor(age);
+  return Math.floor(age) + 1;
 }
 
 // Find the most recent new moon before `now` using the lunar epoch + synodic month.
