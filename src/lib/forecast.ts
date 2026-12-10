@@ -418,26 +418,26 @@ export interface SeasonInfo {
 // Returns label + description for UI display.
 // Note: щука always returns "active" (cold-water predator, active year-round per user's research).
 // Карась, сазан, сом have seasonal rules below.
-export function getSeasonStatus(species: Species, month: number, waterTemp: number, winterStarted?: boolean): SeasonInfo {
+export function getSeasonStatus(species: Species, month: number, waterTemp: number, winterStarted?: number): SeasonInfo {
   // Щука — хищник, активна круглый год, но с выраженными сезонными пиками.
   // По статье «Календарь клёва щуки»: преднерестовый жор (4-7°C), нерест (7-12°C),
   // посленерестовый жор, осенний жор (октябрь-ноябрь до ледостава),
   // перволедье, глухозимье (январь-февраль), последний лёд (конец февраля-март).
   if (species === "щука") {
     // === ЗИМНЯЯ СПЯЧКА (точка невозврата — rivers frozen) ===
-    // winterStarted = 7 дней после первой 2.5°C → реки замёрзли,
-    // щука уходит на глубину, переходит к подлёдному режиму.
-    if (winterStarted) {
-      // По первому льду (декабрь, первые 1-2 недели после ледостава) — ещё активна
-      if (month === 12 || (month === 1 && waterTemp >= 2)) {
+    // winterStarted = дни с момента старта зимы (≥ 0 = зима началась).
+    // Первые 14 дней = «По первому льду», дальше = «Глухозимье».
+    if (winterStarted != null && winterStarted >= 0) {
+      // По первому льду (первые 14 дней после ледостава) — ещё активна
+      if (winterStarted < 14) {
         return {
           status: "active",
           label: "По первому льду",
           description: `Вода ${waterTemp.toFixed(1)}°C — щука активна по первому льду. Жерлицы, блеснение, балансиры. Прибрежные мели с остатками травы`
         };
       }
-      // Глухозимье (январь-февраль) — мало кислорода, пассивна
-      if (month === 1 || month === 2) {
+      // Глухозимье (14+ дней) — мало кислорода, пассивна
+      if (month <= 2 || month === 12) {
         return {
           status: "off_season",
           label: "Глухозимье",
@@ -861,12 +861,12 @@ export function getSeasonStatus(species: Species, month: number, waterTemp: numb
   //   > 25°C  — жара, кислород падает, уходит на глубину
   //
   // === ТОЧКА НЕВОЗВРАТА ===
-  // Если зимняя спячка уже началась (winterStarted = true, т.е. прошло ≥ 7 дней
+  // Если зимняя спячка уже началась (winterStarted ≥ 0, т.е. прошло ≥ 7 дней
   // с первого достижения waterTemp = 2.5°C) — возвращаем «Зимняя спячка»
   // НЕЗАВИСИМО от текущей температуры воды. Даже если вода временно поднялась
   // до 5-10°C из-за потепления — река замёрзла, карась в спячке.
   // Проверяем ПЕРВЫМ, до всех остальных проверок по температуре.
-  if (winterStarted) {
+  if (winterStarted != null && winterStarted >= 0) {
     return {
       status: "off_season",
       label: "Зимняя спячка",
@@ -1161,10 +1161,11 @@ export interface HourInput {
   // from river waterTemp, but season (migration trigger) is determined by
   // SST in the bays. When set, season logic uses seasonTemp instead of waterTemp.
   seasonTemp?: number;
-  // Флаг «зима началась» — true если прошло ≥ 7 дней с первого достижения
-  // waterTemp = 2.5°C. Передаётся в getSeasonStatus внутри scoreForSpecies,
-  // чтобы множитель сезона (seasonModifier) соответствовал отображаемому статусу.
-  winterStarted?: boolean;
+  // Дней с момента старта зимы (первый день 2.5°C + 7 дней).
+  // -1 = зима не началась. 0+ = дней прошло. 14+ = глухозимье.
+  // Используется для: карась → «Зимняя спячка» (оценка 0),
+  // щука → «По первому льду» (< 14 дней) или «Глухозимье» (≥ 14 дней).
+  winterStarted?: number;
 }
 
 // Per-species scoring function
@@ -1173,7 +1174,7 @@ export function scoreForSpecies(species: Species, weights: FishWeights, input: H
   // Это «точка невозврата»: река замёрзла, карась в спячке, клёва нет.
   // Без этого формула давала бы ~1 (waterTempScore × tempGate × 0.15),
   // что противоречит статусу «Зимняя спячка».
-  if (species === "карась" && input.winterStarted) {
+  if (species === "карась" && input.winterStarted != null && input.winterStarted >= 0) {
     return 0;
   }
 
@@ -1271,7 +1272,7 @@ export function scoreForSpecies(species: Species, weights: FishWeights, input: H
   // ни силу поверхностного ветра. Удаляем ветровые факторы из расчёта —
   // оставшиеся (температура, давление, время суток, луна, облачность)
   // получают пропорционально больший вес.
-  if (input.winterStarted) {
+  if (input.winterStarted != null && input.winterStarted >= 0) {
     delete subscores.windSpeed;
     delete subscores.windDirection;
   }
@@ -1314,7 +1315,7 @@ export function scoreForSpecies(species: Species, weights: FishWeights, input: H
   // сом and щука always return 1.0 (no seasonal rules).
   // краснопёрка: season uses seasonTemp (SST) if provided — migration trigger
   // depends on bay temperature, not river water temp.
-  const season = getSeasonStatus(species, input.month, input.seasonTemp ?? input.waterTemp, input.winterStarted);
+  const season = getSeasonStatus(species, input.month, input.seasonTemp ?? input.waterTemp, input.winterStarted != null && input.winterStarted >= 0 ? input.winterStarted : undefined);
   finalScore = Math.round(finalScore * seasonModifier(season.status));
 
   return Math.min(100, Math.max(0, finalScore));
@@ -1490,9 +1491,14 @@ export function isIceCoverSeason(avg3: number): boolean {
 // и estimateWaterTemp для каждого дня (в полдень), находит ПЕРВУЮ дату
 // когда оценка воды упёрлась в floor 2.5°C.
 //
-// Возвращает true если с этой даты прошло ≥ 7 дней — значит карась
-// перешёл в «Зимнюю спячку» и больше не вернётся к «Близко к спячке»,
-// даже при временном потеплении.
+// Возвращает КОЛИЧЕСТВО ДНЕЙ с момента старта зимы (первый день 2.5°C + 7 дней):
+//   -1 — зима не началась (2.5°C не достигнуто или прошло < 7 дней)
+//   0 — ровно 7 дней назад (первый день winterStarted)
+//   1+ — дни после старта
+//   14+ — глухозимье (первые 2 недели = «По первому льду», дальше = «Глухозимье»)
+//
+// Эта информация позволяет различать «По первому льду» (первые 14 дней)
+// и «Глухозимье» (14+ дней) для щуки, и определять «Зимнюю спячку» для карася.
 //
 // Параметры:
 //   hourlyTemps — массив температур воздуха (из Open-Meteo hourly.temperature_2m)
@@ -1504,8 +1510,8 @@ export function checkWinterStarted(
   hourlyTimes: string[],
   utcOffsetSeconds: number,
   waterType: "river" | "lake",
-): boolean {
-  if (hourlyTimes.length < 72) return false;
+): number {
+  if (hourlyTimes.length < 72) return -1;
 
   let firstFloorDate: number | null = null; // milliseconds since epoch
 
@@ -1529,9 +1535,12 @@ export function checkWinterStarted(
     }
   }
 
-  if (firstFloorDate == null) return false;
+  if (firstFloorDate == null) return -1;
 
-  // Проверяем: прошло ли 7 дней с первого достижения floor
+  // Вычисляем сколько дней прошло с момента старта зимы (firstFloorDate + 7 дней)
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-  return Date.now() >= firstFloorDate + sevenDaysMs;
+  const winterStartMs = firstFloorDate + sevenDaysMs;
+  const elapsedMs = Date.now() - winterStartMs;
+  if (elapsedMs < 0) return -1; // ещё не прошло 7 дней
+  return Math.floor(elapsedMs / (24 * 60 * 60 * 1000));
 }

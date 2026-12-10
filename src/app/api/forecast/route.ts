@@ -254,17 +254,19 @@ export async function POST(req: Request) {
   const waterTemp = waterTempOverride ?? waterTempEstimate;
   const waterTempSource: "estimate" | "override" = waterTempOverride != null ? "override" : "estimate";
 
-  // winterStarted — прошло ли ≥ 7 дней с первого достижения waterTemp = 2.5°C
-  // (floor формулы). Сканируем past_days=35 почасовых температур, находим первую
-  // дату floor, проверяем 7 дней. Если true — карась переключается с «Близко к
-  // спячке» на «Зимняя спячка» (off_season, множитель 0.15) навсегда, даже
-  // при временном потеплении выше 2.5°C.
-  const winterStarted = checkWinterStarted(
+  // winterStarted — дни с момента старта зимы (первый день 2.5°C + 7 дней).
+  // -1 = зима не началась. 0+ = дней прошло. 14+ = глухозимье.
+  // Сканируем past_days=35 почасовых температур, находим первую дату floor.
+  // Используется для: карась → «Зимняя спячка» (оценка 0),
+  // щука → «По первому льду» (< 14 дней) или «Глухозимье» (≥ 14 дней).
+  const winterStartedDays = checkWinterStarted(
     hourly.temperature_2m,
     hourly.time,
     (weather as { utc_offset_seconds?: number }).utc_offset_seconds ?? 0,
     spot.waterType === "lake" ? "lake" : "river",
   );
+  // Для iceCoverSeason: зима началась если winterStartedDays ≥ 0
+  const winterStarted = winterStartedDays >= 0;
 
   // Сезон жидкой воды закрыт — avg3 ≤ -2 °C (реки подо льдом) ИЛИ
   // winterStarted = true (зимняя спячка уже началась — река замёрзла навсегда,
@@ -352,9 +354,8 @@ export async function POST(req: Request) {
       // Local month at the spot (1-12). isoStr is local time (e.g. "2026-10-12T05:00");
       // getUTCMonth on the constructed UTC Date returns the month of that local time string.
       month: new Date(isoStr + ":00Z").getUTCMonth() + 1,
-      // Флаг «зима началась» — передаётся в scoreForSpecies → getSeasonStatus,
-      // чтобы множитель сезона соответствовал отображаемому статусу.
-      winterStarted,
+      // Дней с момента старта зимы (-1 = не началась, 0+ = дней прошло).
+      winterStarted: winterStartedDays >= 0 ? winterStartedDays : undefined,
     };
 
     const scores: Record<Species, number> = {
@@ -395,7 +396,7 @@ export async function POST(req: Request) {
       const input: HourInput = { ...inputHour };
       scores[sp] = scoreForSpecies(sp, weightsMap[sp], input);
       factors[sp] = topFactors(sp, weightsMap[sp], input);
-      seasonStatusMap[sp] = getSeasonStatus(sp, inputHour.month, inputHour.waterTemp, winterStarted);
+      seasonStatusMap[sp] = getSeasonStatus(sp, inputHour.month, inputHour.waterTemp, winterStartedDays >= 0 ? winterStartedDays : undefined);
     }
 
     hours.push({
