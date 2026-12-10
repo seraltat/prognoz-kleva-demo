@@ -650,6 +650,17 @@ function buildFactorRows(
   let weightSum = 0;
   let waterTempSubscore: number | null = null;
 
+  // Проверяем: rivers under ice? Если сезон ледовый — ветровые факторы
+  // не показываем (подо льдом ветер не влияет на клёв).
+  const seasonInfo = hour.seasonStatus?.[species];
+  const isUnderIce = seasonInfo && (
+    seasonInfo.label.includes("лёд") ||
+    seasonInfo.label.includes("льду") ||
+    seasonInfo.label.includes("Глухозимье") ||
+    seasonInfo.label.includes("зимовальн") ||
+    seasonInfo.label.includes("спячк")
+  );
+
   if (weights.waterTemp) {
     const s = waterTempScore(species, input.waterTemp);
     waterTempSubscore = s;
@@ -690,7 +701,8 @@ function buildFactorRows(
     total += weights.pressureValue * s;
     weightSum += weights.pressureValue;
   }
-  if (weights.windSpeed) {
+  // Wind speed — пропускаем подо льдом (не влияет на клёв)
+  if (weights.windSpeed && !isUnderIce) {
     const s = windSpeedSubscore(species, input.windSpeed);
     rows.push({
       factor: "windSpeed",
@@ -703,7 +715,8 @@ function buildFactorRows(
     total += weights.windSpeed * s;
     weightSum += weights.windSpeed;
   }
-  if (weights.windDirection) {
+  // Wind direction — пропускаем подо льдом (не влияет на клёв)
+  if (weights.windDirection && !isUnderIce) {
     const s = windDirScore(input.windDir, [180, 225, 270]);
     rows.push({
       factor: "windDirection",
@@ -882,6 +895,12 @@ export function ScoreBreakdownDialog({
 
             {/* Per-factor rows */}
             <div className="space-y-2">
+              {/* Подо льдом ветер не влияет — показываем информационную плашку */}
+              {computedSeason && (computedSeason.label.includes("лёд") || computedSeason.label.includes("льду") || computedSeason.label.includes("Глухозимье") || computedSeason.label.includes("зимовальн") || computedSeason.label.includes("спячк")) && (
+                <div className="rounded-lg border border-blue-400/30 bg-blue-50 dark:bg-blue-950/20 p-2 text-[11px] text-blue-700 dark:text-blue-300">
+                  Подо льдом ветер не влияет на клёв — скорость и направление исключены из расчёта
+                </div>
+              )}
               {breakdown.rows.map((r) => (
                 <div key={r.factor} className="rounded-lg border border-border p-2.5 bg-card">
                   <div className="flex items-center justify-between text-xs">
