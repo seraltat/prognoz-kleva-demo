@@ -224,6 +224,12 @@ export function HomeTab() {
   const moon = currentHour?.moonEmoji ?? "🌑";
   const lunarDay = currentHour?.lunarDay ?? null;
 
+  // Когда рыба вне сезона (зимняя спячка, не сезон, нерест) — блоки
+  // «Лучшее время по луне» и «Прогноз клёва — 24 часа» не имеют смысла.
+  // Скрываем их, чтобы не вводить в заблуждение — рыба не клюёт вообще.
+  const isNoBiteSeason = targetSeasonInfo != null &&
+    (targetSeasonInfo.status === "off_season" || targetSeasonInfo.status === "spawning");
+
   return (
     <div className="space-y-4">
       <SpotSelector onAddSpot={() => useAppStore.getState().setSettingsOpen(true)} />
@@ -395,8 +401,10 @@ export function HomeTab() {
         </Card>
       )}
 
-      {/* Лучшее время по луне — Solunar periods (Major/Minor) */}
-      {todaySolunarPeriods.length > 0 && (
+      {/* Лучшее время по луне — Solunar periods (Major/Minor).
+          Скрыто когда рыба вне сезона (спячка, нерест) — нет смысла
+          показывать «лучшее время» если клёва нет вообще. */}
+      {!isNoBiteSeason && todaySolunarPeriods.length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
@@ -459,8 +467,8 @@ export function HomeTab() {
         </Card>
       )}
 
-      {/* 24h chart */}
-      {chartData.length > 0 && (
+      {/* 24h chart — скрыт когда рыба вне сезона (спячка, нерест) */}
+      {!isNoBiteSeason && chartData.length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Прогноз клёва — 24 часа</CardTitle>
