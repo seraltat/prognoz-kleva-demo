@@ -110,15 +110,18 @@ export function HomeTab() {
   }, [currentHour]);
 
   // Top 3 часа сегодня — только в рамках рыболовных часов этого вида с учётом
-  // сезона. Для карася — окна зависят от месяца и температуры воды (см. выше).
-  // Раньше сортировали все 24 часа без фильтрации, и в топ попадали ночные
-  // часы (0:00), у которых score был высоким из-за случайного совпадения
-  // факторов, но это не «рыболовное окно» для этого вида в этом сезоне.
+  // сезона. Для карася — окна зависят от месяца и температуры воды (по статьям:
+  // весна 10-17, лето 4-9 + 17-22, осень 11-15, зима 11-15).
+  // Важно: эти useMemo должны быть ДО ранних return'ов (правила hooks).
+  // ФИЛЬТР ПО SCORE: отбираем только часы с оценкой > 0. Если рыба в спячке/
+  // не в сезоне (score = 0 во всех часах) — top3 будет пустым, и «Лучшее время
+  // сегодня» покажет объяснение вместо часов.
   const top3 = useMemo(() => {
     if (!todayHours) return [] as typeof todayHours;
     return [...todayHours]
       .filter((h) =>
-        isFishingHour(targetSpecies, parseInt(h.time.slice(11, 13), 10), fishingContext)
+        isFishingHour(targetSpecies, parseInt(h.time.slice(11, 13), 10), fishingContext) &&
+        h.scores[targetSpecies] > 0
       )
       .sort((a, b) => b.scores[targetSpecies] - a.scores[targetSpecies])
       .slice(0, 3);
@@ -224,11 +227,11 @@ export function HomeTab() {
   const moon = currentHour?.moonEmoji ?? "🌑";
   const lunarDay = currentHour?.lunarDay ?? null;
 
-  // Когда рыба вне сезона (зимняя спячка, не сезон, нерест) — блоки
+  // Когда оценка клёва = 0 (зимняя спячка, зимовка, не сезон, нерест) — блоки
   // «Лучшее время по луне» и «Прогноз клёва — 24 часа» не имеют смысла.
   // Скрываем их, чтобы не вводить в заблуждение — рыба не клюёт вообще.
-  const isNoBiteSeason = targetSeasonInfo != null &&
-    (targetSeasonInfo.status === "off_season" || targetSeasonInfo.status === "spawning");
+  // Если оценка > 0 (даже 1-2 при «Глухозимье») — показываем всё.
+  const isZeroScore = targetScore === 0;
 
   return (
     <div className="space-y-4">
@@ -402,9 +405,9 @@ export function HomeTab() {
       )}
 
       {/* Лучшее время по луне — Solunar periods (Major/Minor).
-          Скрыто когда рыба вне сезона (спячка, нерест) — нет смысла
+          Скрыто при оценке 0 (спячка, зимовка, не сезон) — нет смысла
           показывать «лучшее время» если клёва нет вообще. */}
-      {!isNoBiteSeason && todaySolunarPeriods.length > 0 && (
+      {!isZeroScore && todaySolunarPeriods.length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
@@ -467,8 +470,8 @@ export function HomeTab() {
         </Card>
       )}
 
-      {/* 24h chart — скрыт когда рыба вне сезона (спячка, нерест) */}
-      {!isNoBiteSeason && chartData.length > 0 && (
+      {/* 24h chart — скрыт при оценке 0 (спячка, зимовка, не сезон) */}
+      {!isZeroScore && chartData.length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Прогноз клёва — 24 часа</CardTitle>
