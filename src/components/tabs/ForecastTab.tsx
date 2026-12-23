@@ -269,6 +269,9 @@ export function ForecastTab() {
   // Filtered hourly rows for the expanded day.
   // Контекст для карася — сезонозависимые окна (по статьям: весна 10-17,
   // лето 4-9+17-22, осень 11-15, зима 11-15). Берём из первого часа дня.
+  // ФИЛЬТР ПО SCORE: если "Показать все часы" не включено — показываем
+  // только часы в рамках fishing hours С ОЦЕНКОЙ > 0. Часы с оценкой 0
+  // (спячка, зимовка, не сезон) не показываются — «0 ч · часы клёва».
   const expandedHourlyRows = useMemo(() => {
     if (!expanded) return [];
     const firstHour = expanded.hours[0];
@@ -280,7 +283,9 @@ export function ForecastTab() {
       : undefined;
     return expanded.hours.filter((h) => {
       const hr = parseInt(h.time.slice(11, 13), 10);
-      return showAllHours || isFishingHour(targetSpecies, hr, ctx);
+      // showAllHours=true → показываем ВСЕ часы (включая score 0)
+      // showAllHours=false → только fishing hours с score > 0
+      return showAllHours || (isFishingHour(targetSpecies, hr, ctx) && h.scores[targetSpecies] > 0);
     });
   }, [expanded, showAllHours, targetSpecies]);
 
